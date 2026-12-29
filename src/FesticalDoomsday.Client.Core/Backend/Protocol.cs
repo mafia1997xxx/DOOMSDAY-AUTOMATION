@@ -2254,7 +2254,7 @@ public static class Protocol
                     var id = GetVarint(info, LayoutField("TroopData", "TroopId", 1));
                     var count = GetVarint(info, LayoutField("TroopData", "TroopUints", 2));
                     if (id != 0 && count != 0)
-                        troops[id] = Math.Max(troops.GetValueOrDefault(id), count);
+                        troops[id] = troops.GetValueOrDefault(id) + count;
                 }
                 catch (ProtocolError)
                 {
