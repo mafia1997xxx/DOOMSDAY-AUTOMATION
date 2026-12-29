@@ -25,7 +25,11 @@ public sealed class FarmTroopDefinition
     public uint Speed { get; init; }
 
     public uint Power { get; init; }
+
+    public List<FarmTrainingResourceCost> TrainingCosts { get; init; } = [];
 }
+
+public sealed record FarmTrainingResourceCost(uint Type, uint Id, ulong Amount);
 
 /// <summary>One hero of the game, as its own hero table reports it.</summary>
 public sealed class FarmHeroDefinition
@@ -189,6 +193,56 @@ public static class FarmCatalog
     public static FarmTroopDefinition? Troop(uint id) => TroopById.GetValueOrDefault(id);
 
     public static FarmHeroDefinition? Hero(uint id) => HeroById.GetValueOrDefault(id);
+
+    public static uint MaximumAffordableTrainCount(uint troopId, CityResourceBalances resources) =>
+        MaximumAffordableTrainCount(Troop(troopId)?.TrainingCosts, resources);
+
+    public static uint MaximumAffordableTrainCount(
+        IReadOnlyList<FarmTrainingResourceCost>? costs,
+        CityResourceBalances resources)
+    {
+        if (costs is not { Count: > 0 })
+            return 0;
+
+        ulong maximum = uint.MaxValue;
+        foreach (var cost in costs)
+        {
+            if (cost.Amount == 0)
+                return 0;
+            maximum = Math.Min(maximum, resources.Get(cost.Type, cost.Id) / cost.Amount);
+        }
+
+        return (uint)maximum;
+    }
+
+    public static uint EstimatedTrainBatchCount(uint headquartersLevel, CityResourceBalances? resources)
+    {
+        var level = Math.Max(1u, headquartersLevel);
+        var capacity = Math.Min(500u, 200u + Math.Min(level - 1, 15u) * 20u);
+        if (resources is null)
+            return capacity;
+
+        // Unknown legacy troop costs cannot be exactly priced; use a conservative
+        // aggregate resource budget while still respecting the HQ-based batch cap.
+        var balance = resources.Food;
+        balance = SaturatingAdd(balance, resources.Wood);
+        balance = SaturatingAdd(balance, resources.Steel);
+        balance = SaturatingAdd(balance, resources.Oil);
+        return (uint)Math.Min(capacity, balance / 1_000);
+    }
+
+    public static uint ReduceTrainBatchAfterCapacityRejection(uint currentBatch) =>
+        currentBatch switch
+        {
+            > 240 => 120,
+            >= 30 => currentBatch / 2,
+            > 5 => 5,
+            > 1 => 1,
+            _ => 0
+        };
+
+    private static ulong SaturatingAdd(ulong left, ulong right) =>
+        ulong.MaxValue - left < right ? ulong.MaxValue : left + right;
 
     public static bool IsVehicle(uint troopId) => Troop(troopId)?.Type == VehicleType;
 

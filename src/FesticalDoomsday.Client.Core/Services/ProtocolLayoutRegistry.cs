@@ -292,6 +292,35 @@ public static class ProtocolLayoutRegistry
             {
                 ["Info"] = 1, ["ErrorCode"] = 99
             },
+            ["ArmyInfo"] = new Dictionary<string, int>
+            {
+                ["ArmyId"] = 1, ["Count"] = 2
+            },
+            ["MsgCL2GSTrainRequest"] = new Dictionary<string, int>
+            {
+                ["Army"] = 1, ["BarrackId"] = 2
+            },
+            ["MsgCL2GSDealArmyRequest"] = new Dictionary<string, int>
+            {
+                ["BarrackId"] = 1
+            },
+            ["MsgGS2CLTrainReply"] = new Dictionary<string, int>
+            {
+                ["ErrorCode"] = 99
+            },
+            ["MsgGS2CLDealArmyReply"] = new Dictionary<string, int>
+            {
+                ["ErrorCode"] = 99
+            },
+            ["MsgGS2CLUpdateTrainNotice"] = new Dictionary<string, int>
+            {
+                ["Work"] = 1, ["TrainCount"] = 2, ["UpdateTrainTime"] = 3
+            },
+            ["TrainWorkInfo"] = new Dictionary<string, int>
+            {
+                ["ArmyId"] = 1, ["Count"] = 2, ["StartTime"] = 3, ["EndTime"] = 4,
+                ["WorkStatus"] = 5, ["OldArmyId"] = 6, ["BarrackId"] = 7, ["WorkTimeLength"] = 8
+            },
             ["MsgGS2CLAllTechNotice"] = new Dictionary<string, int>
             {
                 ["Infos"] = 1, ["Work"] = 2

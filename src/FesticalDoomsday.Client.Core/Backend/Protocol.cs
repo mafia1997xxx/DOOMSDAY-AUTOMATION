@@ -496,6 +496,17 @@ public sealed class TroopRecord
     public ulong Count { get; init; }
 }
 
+/// <summary>One barrack's current work, learned from <c>MsgGS2CLUpdateTrainNotice</c> (0x28A1).</summary>
+public sealed record TrainWorkRecord(
+    uint ArmyId,
+    ulong Count,
+    long StartTime,
+    long EndTime,
+    int WorkStatus,
+    uint OldArmyId,
+    uint BarrackId,
+    long WorkTimeLength);
+
 /// <summary>
 /// One owned special (Custom Hub) vehicle, learned from
 /// <c>MsgGS2CLCarportVehicleBaseNotice</c> (0x3254). Special vehicles are
@@ -951,6 +962,15 @@ public static class Protocol
     public const ushort AllHeroNotice = 0x277E;
     public const ushort UpdateHeroNotice = 0x277F;
     public const ushort HeroAttrNotice = 0x281B;
+
+    // ---- barrack training (MsgType values around UpdateTrainNotice) ---------
+    public const ushort UpdateTrainNotice = 0x28A1;
+    public const ushort TrainRequest = 0x28A2;
+    public const ushort TrainReply = 0x28A3;
+    public const ushort CancelTrainRequest = 0x28A4;
+    public const ushort CancelTrainReply = 0x28A5;
+    public const ushort DealArmyRequest = 0x28AC;
+    public const ushort DealArmyReply = 0x28AD;
     public const ushort AllItemNotice = 0x2780;
     public const ushort ItemUseRequest = 0x2781;
     public const ushort ItemUseReply = 0x2782;
@@ -2244,6 +2264,34 @@ public static class Protocol
 
         return troops.Select(pair => new TroopRecord { Id = pair.Key, Count = pair.Value }).ToList();
     }
+
+    /// <summary>Decode the work state pushed for one barrack.</summary>
+    public static TrainWorkRecord? ParseUpdateTrainNotice(byte[] body)
+    {
+        var workBytes = GetBytes(Parse(body), LayoutField("MsgGS2CLUpdateTrainNotice", "Work", 1));
+        if (workBytes is null)
+            return null;
+
+        var fields = Parse(workBytes);
+        return new TrainWorkRecord(
+            CheckedUInt32(GetVarint(fields, LayoutField("TrainWorkInfo", "ArmyId", 1))),
+            GetVarint(fields, LayoutField("TrainWorkInfo", "Count", 2)),
+            CheckedInt64(GetVarint(fields, LayoutField("TrainWorkInfo", "StartTime", 3))),
+            CheckedInt64(GetVarint(fields, LayoutField("TrainWorkInfo", "EndTime", 4))),
+            CheckedInt32(GetVarint(fields, LayoutField("TrainWorkInfo", "WorkStatus", 5))),
+            CheckedUInt32(GetVarint(fields, LayoutField("TrainWorkInfo", "OldArmyId", 6))),
+            CheckedUInt32(GetVarint(fields, LayoutField("TrainWorkInfo", "BarrackId", 7))),
+            CheckedInt64(GetVarint(fields, LayoutField("TrainWorkInfo", "WorkTimeLength", 8))));
+    }
+
+    public static int ParseTrainReply(byte[] body) =>
+        CheckedInt32(GetVarint(Parse(body), LayoutField("MsgGS2CLTrainReply", "ErrorCode", 99)));
+
+    public static int ParseErrorCode(byte[] body, string message) =>
+        CheckedInt32(GetVarint(Parse(body), LayoutField(message, "ErrorCode", 99)));
+
+    public static int ParseDealArmyReply(byte[] body) =>
+        CheckedInt32(GetVarint(Parse(body), LayoutField("MsgGS2CLDealArmyReply", "ErrorCode", 99)));
 
     /// <summary>
     /// Decode <c>MsgGS2CLCarportVehicleBaseNotice</c> (0x3254): the owned
@@ -3644,6 +3692,35 @@ public static class Protocol
         return Pack(CityCreateBuildingRequest, body);
     }
 
+    /// <summary>Start training a troop stack in one barrack.</summary>
+    public static byte[] BuildTrainRequest(uint armyId, ulong count, uint barrackId)
+    {
+        if (armyId == 0)
+            throw new ArgumentOutOfRangeException(nameof(armyId));
+        if (count == 0)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        if (barrackId == 0)
+            throw new ArgumentOutOfRangeException(nameof(barrackId));
+
+        const string message = "MsgCL2GSTrainRequest";
+        var army = Concat(
+            FVarint(LayoutField("ArmyInfo", "ArmyId", 1), armyId),
+            FVarint(LayoutField("ArmyInfo", "Count", 2), count));
+        var body = Concat(
+            FMsg(LayoutField(message, "Army", 1), army),
+            FVarint(LayoutField(message, "BarrackId", 2), barrackId));
+        return Pack(TrainRequest, body);
+    }
+
+    /// <summary>Collect the completed troop batch from a barrack.</summary>
+    public static byte[] BuildDealArmyRequest(uint barrackId)
+    {
+        if (barrackId == 0)
+            throw new ArgumentOutOfRangeException(nameof(barrackId));
+        return Pack(DealArmyRequest,
+            FVarint(LayoutField("MsgCL2GSDealArmyRequest", "BarrackId", 1), barrackId));
+    }
+
     /// <summary>Start researching one technology level in the Research Lab (TechId = 1).</summary>
     public static byte[] BuildResearchRequest(uint techId)
     {
@@ -4698,6 +4775,8 @@ public static class Protocol
         value <= int.MaxValue || value >= 0xFFFFFFFF80000000UL
             ? unchecked((int)value)
             : throw new ProtocolError("int32 field is out of range");
+
+    private static long CheckedInt64(ulong value) => unchecked((long)value);
 
     /// <summary>The game's <c>BuildType</c> of the Trading Post.</summary>
     public const uint TradingPostBuildingType = 1031;
