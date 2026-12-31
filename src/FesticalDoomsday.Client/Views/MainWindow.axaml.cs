@@ -132,6 +132,7 @@ public partial class MainWindow : Window
         _giftCollectEnabled = AppLog.GiftCollectEnabled;
         _allianceTechEnabled = AppLog.AllianceTechEnabled;
         _survivorHireAutoEnabled = AppLog.SurvivorHireAutoEnabled;
+        _showdownAutoEnabled = AppLog.ShowdownAutoEnabled;
         // An explicit English/Persian choice (tests, snapshots) wins over the
         // remembered language.
         var language = persian is null ? AppLog.PersistedLanguage : persian.Value ? "fa" : "en";
@@ -2672,6 +2673,8 @@ public partial class MainWindow : Window
                     }
                     return;
                 }
+                if (HandleShowdownBackendEvent(type, message))
+                    return;
                 if (type == "survivor_hire_state")
                 {
                     _survivorHireAutoEnabled =

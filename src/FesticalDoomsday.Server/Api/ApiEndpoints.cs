@@ -39,6 +39,7 @@ public static class ApiEndpoints
         MapRefinery(api);
         MapGrowUp(api);
         MapTransport(api);
+        MapShowdown(api);
 
         return app;
     }
@@ -95,7 +96,8 @@ public static class ApiEndpoints
                     automation = new
                     {
                         rewardCollectionEnabled = AppLog.GiftCollectEnabled,
-                        allianceTechEnabled = AppLog.AllianceTechEnabled
+                        allianceTechEnabled = AppLog.AllianceTechEnabled,
+                        showdownAutoEnabled = AppLog.ShowdownAutoEnabled
                     }
                 });
             })
@@ -485,6 +487,93 @@ public static class ApiEndpoints
             .WithName("SetAllianceTechnology")
             .WithTags("Automation")
             .WithSummary("Toggles fleet Alliance Technology donation.");
+
+        api.MapPost("/automation/showdown", (ToggleRequest request, BackendHost backend) =>
+                SendToggle("showdown_auto_set", request, backend))
+            .WithName("SetShowdownAuto")
+            .WithTags("Automation")
+            .WithSummary("Toggles fleet District Showdown (RichMan) silver-only automation.");
+    }
+
+    // ---- District Showdown (RichMan) ----------------------------------------
+
+    private static void MapShowdown(RouteGroupBuilder api)
+    {
+        api.MapPost("/accounts/showdown/status", (AccountRequest request, BackendHost backend) =>
+                SendAccountCommand(request.Account, "showdown_status", backend))
+            .WithName("RequestShowdownStatus")
+            .WithTags("Showdown")
+            .WithSummary("Requests the cached District Showdown (RichMan) state for one account.");
+
+        api.MapPost("/accounts/showdown/run", (AccountRequest request, BackendHost backend) =>
+                SendAccountCommand(request.Account, "showdown_run", backend))
+            .WithName("RunShowdownPass")
+            .WithTags("Showdown")
+            .WithSummary("Runs one silver-only District Showdown pass for one account.");
+
+        api.MapPost("/accounts/showdown/register", (ShowdownRegisterRequest request, BackendHost backend) =>
+            {
+                if (!TryRequireAccount(request.Account, out var account, out var error))
+                    return error;
+
+                return SendCommand(backend, "showdown_register", new
+                {
+                    action = "showdown_register",
+                    account,
+                    is_jump_stage = request.IsJumpStage ?? false
+                });
+            })
+            .WithName("RegisterShowdown")
+            .WithTags("Showdown")
+            .WithSummary("Registers the account's alliance for District Showdown.");
+
+        api.MapPost("/accounts/showdown/claim-stages", (ShowdownStagesRequest request, BackendHost backend) =>
+            {
+                if (!TryRequireAccount(request.Account, out var account, out var error))
+                    return error;
+                if (request.Stages is null || request.Stages.Length == 0)
+                    return ApiResults.ValidationError("stages is required and must contain at least one stage id.");
+
+                return SendCommand(backend, "showdown_claim_stages", new
+                {
+                    action = "showdown_claim_stages",
+                    account,
+                    stages = request.Stages
+                });
+            })
+            .WithName("ClaimShowdownStages")
+            .WithTags("Showdown")
+            .WithSummary("Claims personal District Showdown stage milestone rewards.");
+
+        api.MapPost("/accounts/showdown/claim-guild-stages", (ShowdownStagesRequest request, BackendHost backend) =>
+            {
+                if (!TryRequireAccount(request.Account, out var account, out var error))
+                    return error;
+                if (request.Stages is null || request.Stages.Length == 0)
+                    return ApiResults.ValidationError("stages is required and must contain at least one stage id.");
+
+                return SendCommand(backend, "showdown_claim_guild_stages", new
+                {
+                    action = "showdown_claim_guild_stages",
+                    account,
+                    stages = request.Stages
+                });
+            })
+            .WithName("ClaimShowdownGuildStages")
+            .WithTags("Showdown")
+            .WithSummary("Claims alliance District Showdown stage milestone rewards.");
+    }
+
+    public sealed class ShowdownRegisterRequest
+    {
+        public string? Account { get; set; }
+        public bool? IsJumpStage { get; set; }
+    }
+
+    public sealed class ShowdownStagesRequest
+    {
+        public string? Account { get; set; }
+        public uint[]? Stages { get; set; }
     }
 
     // ---- auto farm ----------------------------------------------------------

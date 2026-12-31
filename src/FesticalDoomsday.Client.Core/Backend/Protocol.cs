@@ -1093,6 +1093,94 @@ public static class Protocol
     public const ushort RefineryGetBagResReply = 0x3912;
     public const ushort RefineryEventNotice = 0x3962;
 
+    // ---- District Showdown (RichMan) ----------------------------------------
+    public const ushort RichManPlayerDataNotice = 0x3455;
+    public const ushort RichManActivityDataNotice = 0x3456;
+    public const ushort RichManSettlementDataNotice = 0x3457;
+    public const ushort RichManBaseDataNotice = 0x3458;
+    public const ushort RichManGameDataNotice = 0x3459;
+    public const ushort RichManPveDataNotice = 0x345A;
+    public const ushort RichManVineDataNotice = 0x345B;
+    public const ushort RichManPathDataNotice = 0x345C;
+    public const ushort RichManGuildDataNotice = 0x345D;
+    public const ushort RichManGuildHelpDataNotice = 0x345E;
+    public const ushort RichManGuildHelpDeleteNotice = 0x345F;
+    public const ushort RichManGuildGiftDataNotice = 0x3460;
+    public const ushort RichManGuildGiftDeleteNotice = 0x3461;
+    public const ushort RichManGuildScoreDataNotice = 0x3462;
+    public const ushort RichManDrawRequest = 0x3463;
+    public const ushort RichManDrawReply = 0x3464;
+    public const ushort RichManFlipRequest = 0x3465;
+    public const ushort RichManFlipReply = 0x3466;
+    public const ushort RichManVineBreakRequest = 0x3467;
+    public const ushort RichManVineBreakReply = 0x3468;
+    public const ushort RichManVineCallHelpRequest = 0x3469;
+    public const ushort RichManVineCallHelpReply = 0x346A;
+    public const ushort RichManVineHelpRequest = 0x346B;
+    public const ushort RichManVineHelpReply = 0x346C;
+    public const ushort RichManPveBattleRequest = 0x346D;
+    public const ushort RichManPveBattleReply = 0x346E;
+    public const ushort RichManPvePassRequest = 0x346F;
+    public const ushort RichManPvePassReply = 0x3470;
+    public const ushort RichManPveCallHelpRequest = 0x3471;
+    public const ushort RichManPveCallHelpReply = 0x3472;
+    public const ushort RichManPveHelpBattleRequest = 0x3475;
+    public const ushort RichManPveHelpBattleReply = 0x3476;
+    public const ushort RichManStageDataNotice = 0x347D;
+    public const ushort RichManGuildStageDataNotice = 0x347E;
+    public const ushort RichManGuildGiftUpdateNotice = 0x347F;
+    public const ushort RichManStageFetchRequest = 0x3482;
+    public const ushort RichManStageFetchReply = 0x3483;
+    public const ushort RichManGuildStageFetchRequest = 0x3484;
+    public const ushort RichManGuildStageFetchReply = 0x3485;
+    public const ushort RichManPathBaseDataNotice = 0x34A1;
+    public const ushort RichManDrawDataNotice = 0x34A7;
+    public const ushort RichManGuildHelpUpdateNotice = 0x34B3;
+    public const ushort RichManMainActivityDataNotice = 0x34B5;
+    public const ushort RichManMainActivityBaseDataNotice = 0x34B6;
+    public const ushort RichManMainGuildNotice = 0x34B7;
+    public const ushort RichManRegisterRequest = 0x34B8;
+    public const ushort RichManRegisterReply = 0x34B9;
+    public const ushort RichManFetchGiftRequest = 0x34C2;
+    public const ushort RichManFetchGiftReply = 0x34C3;
+    public const ushort RichManFetchPveRewardRequest = 0x34C4;
+    public const ushort RichManFetchPveRewardReply = 0x34C5;
+    public const ushort RichManPlayerBaseDataNotice = 0x34E9;
+    public const ushort RichManPlayerChessDataNotice = 0x34EA;
+    public const ushort RichManFetchGiftsRequest = 0x39F5;
+    public const ushort RichManFetchGiftsReply = 0x39F6;
+    public const ushort RichManStagesFetchRequest = 0x3B8E;
+    public const ushort RichManStagesFetchReply = 0x3B8F;
+    public const ushort RichManGuildStagesFetchRequest = 0x3B90;
+    public const ushort RichManGuildStagesFetchReply = 0x3B91;
+
+    // Verified RichMan ErrorCodes from dump.cs (1.64.5)
+    public const int ErrGuildJoiningRichMan = 1412;
+    public const int ErrRichManUnknown = 14300;
+    public const int ErrRichManActivePlayerCountNotEnough = 14301;
+    public const int ErrRichManRobScoreNotEnough = 14302;
+    public const int ErrRichManNotPveFormInfo = 14303;
+    public const int ErrRichManNotPveHelpInfo = 14304;
+    public const int ErrRichManPveFinish = 14305;
+    public const int ErrRichManSignUpConfigNotFound = 14306;
+    public const int ErrRichManSignUpNoLock = 14307;
+    public const int ErrRichManCanNotJumpPower = 14308;
+    public const int ErrRichManJumpPowerNotEnough = 14309;
+    public const int ErrActivityRichmanUnknown = 18500;
+
+    // Verified RichMan enums from dump.cs
+    public const uint RichManDrawTypeSilver = 1;
+    public const uint RichManDrawTypeGold = 2;
+    public const int RichManStatusDraw = 0;
+    public const int RichManStatusEnd = 1;
+    public const uint RichManHelpTypeVine = 1;
+    public const uint RichManHelpTypePve = 2;
+    public const uint RichManStageRegist = 1;
+    public const uint RichManStageMatch = 2;
+    public const uint RichManStageGame = 3;
+    public const uint RichManStageSettlement = 4;
+    public const uint RichManStageEnd = 5;
+
     /// <summary>MarchCommandTarget.CarriageSend: a transport truck, not a squad.
     /// Resolved through the runtime layout, falling back to the compiled 11.</summary>
     public static ulong CarriageSendTargetType =>
@@ -1413,6 +1501,31 @@ public static class Protocol
         {
             if (field.Number == number && field.IsBytes)
                 result.Add(field.Data);
+        }
+        return result;
+    }
+
+    public static IReadOnlyList<uint> GetAllUInt32s(List<PbField> fields, int number)
+    {
+        var result = new List<uint>();
+        foreach (var field in fields)
+        {
+            if (field.Number != number)
+                continue;
+            if (field.IsVarint)
+            {
+                result.Add(CheckedUInt32(field.Varint));
+            }
+            else if (field.IsBytes)
+            {
+                var pos = 0;
+                while (pos < field.Data.Length)
+                {
+                    var decoded = DecVarint(field.Data, pos);
+                    result.Add(CheckedUInt32(decoded.Value));
+                    pos = decoded.Pos;
+                }
+            }
         }
         return result;
     }
@@ -5430,6 +5543,391 @@ public static class Protocol
     /// <summary>The region id carried by <c>MsgG2CLIntoRegionNotice</c>.</summary>
     public static ulong ParseRegionId(byte[] body) =>
         GetVarint(Parse(body), LayoutField("MsgG2CLIntoRegionNotice", "RegionId", 1));
+
+    // ---- District Showdown (RichMan) models, builders & parsers -------------
+
+    public sealed record RichManCardInfo(uint CardId, uint CardType);
+    public sealed record RichManCardTypeInfo(uint CardType, uint RemainCount, uint RewardId);
+    public sealed record RichManGameSnapshot(
+        uint CellId,
+        uint RewardCardType,
+        IReadOnlyList<RichManCardInfo> Cards,
+        IReadOnlyList<RichManCardTypeInfo> CardTypes);
+    public sealed record RichManPveCellSnapshot(
+        uint CellId,
+        uint Percent,
+        long Score,
+        long GuildScore,
+        long FullScore,
+        long FullGuildScore);
+    public sealed record RichManPveSnapshot(
+        uint CellId,
+        uint CallCell,
+        bool HelpReward,
+        IReadOnlyList<RichManPveCellSnapshot> Cells);
+    public sealed record RichManVineSnapshot(uint CellId, long VineTime, bool CallHelp);
+    public sealed record RichManBaseSnapshot(
+        uint DrawId,
+        uint DrawType,
+        uint CurCell,
+        int Status,
+        uint Odds,
+        uint JumpCount,
+        long Score,
+        long RestoreTime,
+        uint SilverCount,
+        long Achievement,
+        uint BuyCount,
+        uint SilverTotalCount,
+        bool AutoDraw);
+    public sealed record RichManMainBaseSnapshot(
+        uint StageId,
+        ulong LockGuildId,
+        uint RoomId,
+        uint RoomLevel,
+        uint Disqualify,
+        uint AdmissionRank);
+    public sealed record RichManMainActivitySnapshot(
+        uint ActivityId,
+        RichManMainBaseSnapshot? BaseData);
+    public sealed record RichManPlayerBaseSnapshot(uint SilverCount, uint GoldCount, uint RobCount);
+    public sealed record RichManHelpEntry(
+        uint HelpId,
+        uint HelpType,
+        ulong CallerId,
+        string CallerName,
+        uint CallCell,
+        uint Percent,
+        long EndTime,
+        bool HelpReward);
+    public sealed record RichManActivitySnapshot(
+        uint ActivityId,
+        RichManBaseSnapshot? BaseInfo,
+        RichManGameSnapshot? GameInfo,
+        RichManPveSnapshot? PveInfo,
+        RichManVineSnapshot? VineInfo,
+        IReadOnlyList<uint> ClaimedStages,
+        IReadOnlyList<uint> ClaimedGuildStages,
+        IReadOnlyList<uint> PendingGiftIds);
+    public sealed record RichManSimpleReply(uint ActivityId, int ErrorCode, uint Param = 0);
+
+    public static string DescribeRichManError(int code) => code switch
+    {
+        0 => "ok",
+        ErrGuildJoiningRichMan => "guild_joining_rich_man",
+        ErrRichManUnknown => "richman_unknown",
+        ErrRichManActivePlayerCountNotEnough => "active_player_count_not_enough",
+        ErrRichManRobScoreNotEnough => "rob_score_not_enough",
+        ErrRichManNotPveFormInfo => "not_pve_form_info",
+        ErrRichManNotPveHelpInfo => "not_pve_help_info",
+        ErrRichManPveFinish => "pve_finish",
+        ErrRichManSignUpConfigNotFound => "sign_up_config_not_found",
+        ErrRichManSignUpNoLock => "sign_up_no_lock",
+        ErrRichManCanNotJumpPower => "cannot_jump_power",
+        ErrRichManJumpPowerNotEnough => "jump_power_not_enough",
+        ErrActivityRichmanUnknown => "activity_richman_unknown",
+        _ => $"error_{code}"
+    };
+
+    public static byte[] BuildRichManDrawRequest(uint activityId, uint drawType = RichManDrawTypeSilver, uint point = 0, bool autoDraw = false)
+    {
+        const string m = "MsgCL2GSRichManDrawRequest";
+        return Pack(RichManDrawRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "DrawType", 2), drawType),
+            FVarint(LayoutField(m, "Point", 3), point),
+            FVarint(LayoutField(m, "AutoDraw", 4), autoDraw ? 1UL : 0UL)));
+    }
+
+    public static byte[] BuildRichManFlipRequest(uint activityId, uint cardId)
+    {
+        const string m = "MsgCL2GSRichManFlipRequest";
+        return Pack(RichManFlipRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "CardId", 2), cardId)));
+    }
+
+    public static byte[] BuildRichManVineBreakRequest(uint activityId) =>
+        Pack(RichManVineBreakRequest, FVarint(LayoutField("MsgCL2GSRichManVineBreakRequest", "ActivityId", 1), activityId));
+
+    public static byte[] BuildRichManVineCallHelpRequest(uint activityId) =>
+        Pack(RichManVineCallHelpRequest, FVarint(LayoutField("MsgCL2GSRichManVineCallHelpRequest", "ActivityId", 1), activityId));
+
+    public static byte[] BuildRichManVineHelpRequest(uint activityId, uint helpId)
+    {
+        const string m = "MsgCL2GSRichManVineHelpRequest";
+        return Pack(RichManVineHelpRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "HelpId", 2), helpId)));
+    }
+
+    public static byte[] BuildRichManPvePassRequest(uint activityId, uint cellId)
+    {
+        const string m = "MsgCL2GSRichManPvePassRequest";
+        return Pack(RichManPvePassRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "CellId", 2), cellId)));
+    }
+
+    public static byte[] BuildRichManPveCallHelpRequest(uint activityId, uint cellId)
+    {
+        const string m = "MsgCL2GSRichManPveCallHelpRequest";
+        return Pack(RichManPveCallHelpRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "CellId", 2), cellId)));
+    }
+
+    public static byte[] BuildRichManFetchGiftRequest(uint activityId, uint giftId)
+    {
+        const string m = "MsgCL2GSRichManFetchGiftRequest";
+        return Pack(RichManFetchGiftRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "GiftId", 2), giftId)));
+    }
+
+    public static byte[] BuildRichManFetchGiftsRequest(uint activityId) =>
+        Pack(RichManFetchGiftsRequest, FVarint(LayoutField("MsgCL2GSRichManFetchGiftsRequest", "ActivityId", 1), activityId));
+
+    public static byte[] BuildRichManFetchPveRewardRequest(uint activityId) =>
+        Pack(RichManFetchPveRewardRequest, FVarint(LayoutField("MsgCL2GSRichManFetchPveRewardRequest", "ActivityId", 1), activityId));
+
+    public static byte[] BuildRichManStageFetchRequest(uint activityId, uint stage)
+    {
+        const string m = "MsgCL2GSRichManStageFetchRequest";
+        return Pack(RichManStageFetchRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "Stage", 2), stage)));
+    }
+
+    public static byte[] BuildRichManStagesFetchRequest(uint activityId, IReadOnlyList<uint> stages)
+    {
+        const string m = "MsgCL2GSRichManStagesFetchRequest";
+        var parts = new List<byte[]>(stages.Count + 1)
+        {
+            FVarint(LayoutField(m, "ActivityId", 1), activityId)
+        };
+        var stageField = LayoutField(m, "Stage", 10);
+        foreach (var stage in stages)
+            parts.Add(FVarint(stageField, stage));
+        return Pack(RichManStagesFetchRequest, Concat(parts.ToArray()));
+    }
+
+    public static byte[] BuildRichManGuildStageFetchRequest(uint activityId, uint stage)
+    {
+        const string m = "MsgCL2GSRichManGuildStageFetchRequest";
+        return Pack(RichManGuildStageFetchRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "Stage", 2), stage)));
+    }
+
+    public static byte[] BuildRichManGuildStagesFetchRequest(uint activityId, IReadOnlyList<uint> stages)
+    {
+        const string m = "MsgCL2GSRichManGuildStagesFetchRequest";
+        var parts = new List<byte[]>(stages.Count + 1)
+        {
+            FVarint(LayoutField(m, "ActivityId", 1), activityId)
+        };
+        var stageField = LayoutField(m, "Stage", 10);
+        foreach (var stage in stages)
+            parts.Add(FVarint(stageField, stage));
+        return Pack(RichManGuildStagesFetchRequest, Concat(parts.ToArray()));
+    }
+
+    public static byte[] BuildRichManRegisterRequest(uint activityId, bool isJumpStage = false)
+    {
+        const string m = "MsgCL2GSRichManRegisterRequest";
+        return Pack(RichManRegisterRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FVarint(LayoutField(m, "IsJumpStage", 2), isJumpStage ? 1UL : 0UL)));
+    }
+
+    public static RichManSimpleReply ParseRichManSimpleReply(byte[] body, string messageName, string? paramField = null, int paramDefault = 0)
+    {
+        var fields = Parse(body);
+        var activityId = CheckedUInt32(GetVarint(fields, LayoutField(messageName, "ActivityId", 1)));
+        var errorCode = CheckedInt32(GetVarint(fields, LayoutField(messageName, "ErrorCode", 99)));
+        var param = paramField is null ? 0U : CheckedUInt32(GetVarint(fields, LayoutField(messageName, paramField, paramDefault)));
+        return new RichManSimpleReply(activityId, errorCode, param);
+    }
+
+    public static RichManBaseSnapshot ParseRichManBaseInfo(byte[] data)
+    {
+        const string m = "RichManBaseInfo";
+        var f = Parse(data);
+        return new RichManBaseSnapshot(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "DrawId", 1))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "DrawType", 2))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "CurCell", 3))),
+            CheckedInt32(GetVarint(f, LayoutField(m, "Status", 4))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "Odds", 5))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "JumpCount", 6))),
+            CheckedInt64(GetVarint(f, LayoutField(m, "Score", 7))),
+            CheckedInt64(GetVarint(f, LayoutField(m, "RestoreTime", 8))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "SilverCount", 9))),
+            CheckedInt64(GetVarint(f, LayoutField(m, "Achievement", 10))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "BuyCount", 13))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "SilverTotalCount", 14))),
+            GetVarint(f, LayoutField(m, "AutoDraw", 15)) != 0);
+    }
+
+    public static RichManGameSnapshot ParseRichManGameInfo(byte[] data)
+    {
+        const string m = "RichManGameInfo";
+        var f = Parse(data);
+        var cards = new List<RichManCardInfo>();
+        // Nested type RichManGameInfo.Types.CardInfo: CardId=1, CardType=2 (not indexed in FollowedFields).
+        foreach (var raw in GetAllBytes(f, LayoutField(m, "CardInfo", 10)))
+        {
+            var cf = Parse(raw);
+            cards.Add(new RichManCardInfo(
+                CheckedUInt32(GetVarint(cf, 1)),
+                CheckedUInt32(GetVarint(cf, 2))));
+        }
+
+        var types = new List<RichManCardTypeInfo>();
+        // Nested type RichManGameInfo.Types.CardTypeInfo: CardType=1, RemainCount=2, RewardId=3 (not indexed in FollowedFields).
+        foreach (var raw in GetAllBytes(f, LayoutField(m, "CardTypeInfo", 11)))
+        {
+            var tf = Parse(raw);
+            types.Add(new RichManCardTypeInfo(
+                CheckedUInt32(GetVarint(tf, 1)),
+                CheckedUInt32(GetVarint(tf, 2)),
+                CheckedUInt32(GetVarint(tf, 3))));
+        }
+
+        return new RichManGameSnapshot(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "CellId", 1))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "RewardCardType", 2))),
+            cards,
+            types);
+    }
+
+    public static RichManPveSnapshot ParseRichManPveInfo(byte[] data)
+    {
+        const string m = "RichManPveInfo";
+        var f = Parse(data);
+        var cells = new List<RichManPveCellSnapshot>();
+        // Nested type RichManPveInfo.Types.CellInfo: CellId=1, Percent=2, Score=3, GuildScore=4, FullScore=5, FullGuildScore=6.
+        foreach (var raw in GetAllBytes(f, LayoutField(m, "CellInfo", 10)))
+        {
+            var cf = Parse(raw);
+            cells.Add(new RichManPveCellSnapshot(
+                CheckedUInt32(GetVarint(cf, 1)),
+                CheckedUInt32(GetVarint(cf, 2)),
+                CheckedInt64(GetVarint(cf, 3)),
+                CheckedInt64(GetVarint(cf, 4)),
+                CheckedInt64(GetVarint(cf, 5)),
+                CheckedInt64(GetVarint(cf, 6))));
+        }
+
+        return new RichManPveSnapshot(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "CellId", 1))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "CallCell", 2))),
+            GetVarint(f, LayoutField(m, "HelpReward", 3)) != 0,
+            cells);
+    }
+
+    public static RichManVineSnapshot ParseRichManVineInfo(byte[] data)
+    {
+        const string m = "RichManVineInfo";
+        var f = Parse(data);
+        return new RichManVineSnapshot(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "CellId", 1))),
+            CheckedInt64(GetVarint(f, LayoutField(m, "VineTime", 2))),
+            GetVarint(f, LayoutField(m, "CallHelp", 3)) != 0);
+    }
+
+    public static IReadOnlyList<uint> ParseRichManStageList(byte[] data, string messageName)
+    {
+        var f = Parse(data);
+        return GetAllUInt32s(f, LayoutField(messageName, "Stage", 1));
+    }
+
+    public static IReadOnlyList<uint> ParseRichManGiftIds(byte[] data)
+    {
+        const string m = "RichManGuildGiftInfo";
+        var f = Parse(data);
+        var ids = new List<uint>();
+        // Nested type RichManGuildGiftInfo.Types.GiftInfo: GiftId=1 (not indexed in FollowedFields).
+        foreach (var raw in GetAllBytes(f, LayoutField(m, "GiftInfo", 10)))
+        {
+            var id = CheckedUInt32(GetVarint(Parse(raw), 1));
+            if (id != 0)
+                ids.Add(id);
+        }
+        return ids;
+    }
+
+    public static RichManHelpEntry ParseRichManHelpInfo(byte[] data)
+    {
+        const string m = "RichManGuildHelpInfo";
+        var f = Parse(data);
+        var nameBytes = GetBytes(f, LayoutField(m, "CallerName", 4));
+        return new RichManHelpEntry(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "HelpId", 1))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "HelpType", 2))),
+            GetVarint(f, LayoutField(m, "CallerId", 3)),
+            nameBytes is null ? string.Empty : Encoding.UTF8.GetString(nameBytes),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "CallCell", 6))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "Percent", 7))),
+            CheckedInt64(GetVarint(f, LayoutField(m, "EndTime", 8))),
+            GetVarint(f, LayoutField(m, "HelpReward", 9)) != 0);
+    }
+
+    public static RichManPlayerBaseSnapshot ParseRichManPlayerBaseInfo(byte[] data)
+    {
+        const string m = "RichManPlayerBaseInfo";
+        var f = Parse(data);
+        return new RichManPlayerBaseSnapshot(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "SilverCount", 1))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "GoldCount", 2))),
+            CheckedUInt32(GetVarint(f, LayoutField(m, "RobCount", 3))));
+    }
+
+    public static RichManMainBaseSnapshot ParseRichManMainBaseInfo(byte[] data)
+    {
+        // Nested type RichManMainActivityInfo.Types.BaseInfo: StageId=1, LockGuildId=2, RoomId=3, RoomLevel=4, Disqualify=5, AdmissionRank=6.
+        var f = Parse(data);
+        return new RichManMainBaseSnapshot(
+            CheckedUInt32(GetVarint(f, 1)),
+            GetVarint(f, 2),
+            CheckedUInt32(GetVarint(f, 3)),
+            CheckedUInt32(GetVarint(f, 4)),
+            CheckedUInt32(GetVarint(f, 5)),
+            CheckedUInt32(GetVarint(f, 6)));
+    }
+
+    public static RichManMainActivitySnapshot ParseRichManMainActivityInfo(byte[] data)
+    {
+        const string m = "RichManMainActivityInfo";
+        var f = Parse(data);
+        var baseBytes = GetBytes(f, LayoutField(m, "BaseData", 2));
+        return new RichManMainActivitySnapshot(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "ActivityId", 1))),
+            baseBytes is null ? null : ParseRichManMainBaseInfo(baseBytes));
+    }
+
+    public static RichManActivitySnapshot ParseRichManActivityInfo(byte[] data)
+    {
+        const string m = "RichManActivityInfo";
+        var f = Parse(data);
+        var baseBytes = GetBytes(f, LayoutField(m, "BaseInfo", 2));
+        var gameBytes = GetBytes(f, LayoutField(m, "GameInfo", 3));
+        var pveBytes = GetBytes(f, LayoutField(m, "PveInfo", 4));
+        var vineBytes = GetBytes(f, LayoutField(m, "VineInfo", 6));
+        var stageBytes = GetBytes(f, LayoutField(m, "StageInfo", 7));
+        var guildStageBytes = GetBytes(f, LayoutField(m, "GuildStageInfo", 8));
+        var giftBytes = GetBytes(f, LayoutField(m, "GiftInfo", 9));
+        return new RichManActivitySnapshot(
+            CheckedUInt32(GetVarint(f, LayoutField(m, "ActivityId", 1))),
+            baseBytes is null ? null : ParseRichManBaseInfo(baseBytes),
+            gameBytes is null ? null : ParseRichManGameInfo(gameBytes),
+            pveBytes is null ? null : ParseRichManPveInfo(pveBytes),
+            vineBytes is null ? null : ParseRichManVineInfo(vineBytes),
+            stageBytes is null ? Array.Empty<uint>() : ParseRichManStageList(stageBytes, "RichManStageInfo"),
+            guildStageBytes is null ? Array.Empty<uint>() : ParseRichManStageList(guildStageBytes, "RichManGuildStageInfo"),
+            giftBytes is null ? Array.Empty<uint>() : ParseRichManGiftIds(giftBytes));
+    }
 
     // --------------------------------- helpers -------------------------------
 

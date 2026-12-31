@@ -102,6 +102,18 @@ public static class AppLog
         private set => Volatile.Write(ref _survivorHireAutoEnabled, value ? 1 : 0);
     }
 
+    private static int _showdownAutoEnabled;
+
+    /// <summary>
+    /// The persisted District Showdown (RichMan) auto switch. The backend seeds
+    /// its staggered fleet scheduler from this at startup.
+    /// </summary>
+    public static bool ShowdownAutoEnabled
+    {
+        get => Volatile.Read(ref _showdownAutoEnabled) != 0;
+        private set => Volatile.Write(ref _showdownAutoEnabled, value ? 1 : 0);
+    }
+
     /// <summary>Reads the remembered level next to the account list.</summary>
     public static void Load(string accountsRegistryPath)
     {
@@ -144,6 +156,12 @@ public static class AppLog
                     survivorHire.TryGetValue<bool>(out var survivorHireAutoEnabled))
                 {
                     SurvivorHireAutoEnabled = survivorHireAutoEnabled;
+                }
+
+                if (settings["showdown_auto_enabled"] is JsonValue showdownAuto &&
+                    showdownAuto.TryGetValue<bool>(out var showdownAutoEnabled))
+                {
+                    ShowdownAutoEnabled = showdownAutoEnabled;
                 }
 
                 if (settings["ui_language"] is JsonValue language &&
@@ -265,6 +283,29 @@ public static class AppLog
                 if (settings is null)
                     return;
                 settings["survivor_hire_auto_enabled"] = enabled;
+                WriteSettingsLocked(settings);
+            }
+            catch (Exception)
+            {
+                // A settings preference must never take the caller down.
+            }
+        }
+    }
+
+    /// <summary>Stores the District Showdown (RichMan) switch so the next run starts with it.</summary>
+    public static void SaveShowdownAuto(bool enabled)
+    {
+        ShowdownAutoEnabled = enabled;
+        lock (SettingsLock)
+        {
+            if (_settingsPath is null)
+                return;
+            try
+            {
+                var settings = ReadSettingsForWriteLocked();
+                if (settings is null)
+                    return;
+                settings["showdown_auto_enabled"] = enabled;
                 WriteSettingsLocked(settings);
             }
             catch (Exception)
