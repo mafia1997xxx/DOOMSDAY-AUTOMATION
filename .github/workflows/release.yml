@@ -431,7 +431,7 @@ jobs:
               exit 1
             fi
           done
-            - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           name: Release ${{ github.ref_name }}
           generate_release_notes: true
