@@ -431,21 +431,8 @@ jobs:
               exit 1
             fi
           done
-      - name: Resolve release notes
-        id: release
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          notes="docs/release-notes-v${version}.md"
-          if [ ! -f "$notes" ]; then
-            echo "::error::Missing release notes: $notes"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "notes=$notes" >> "$GITHUB_OUTPUT"
-      - uses: softprops/action-gh-release@v2
+            - uses: softprops/action-gh-release@v2
         with:
-          name: Release v${{ steps.release.outputs.version }}
-          body_path: ${{ steps.release.outputs.notes }}
+          name: Release ${{ github.ref_name }}
+          generate_release_notes: true
           files: artifacts/*/*
