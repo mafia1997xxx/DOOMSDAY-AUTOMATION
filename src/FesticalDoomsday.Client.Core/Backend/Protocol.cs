@@ -1145,6 +1145,10 @@ public static class Protocol
     public const ushort RichManFetchGiftReply = 0x34C3;
     public const ushort RichManFetchPveRewardRequest = 0x34C4;
     public const ushort RichManFetchPveRewardReply = 0x34C5;
+    public const ushort RichManRobGuildListDataRequest = 0x34DD;
+    public const ushort RichManRobGuildListDataReply = 0x34DE;
+    public const ushort RichManRobRequest = 0x34DF;
+    public const ushort RichManRobReply = 0x34E0;
     public const ushort RichManPlayerBaseDataNotice = 0x34E9;
     public const ushort RichManPlayerChessDataNotice = 0x34EA;
     public const ushort RichManFetchGiftsRequest = 0x39F5;
@@ -5699,17 +5703,28 @@ public static class Protocol
             FVarint(LayoutField(m, "Stage", 2), stage)));
     }
 
+    private static byte[] EncodePackedRichManStages(IReadOnlyList<uint> stages)
+    {
+        using var ms = new MemoryStream(stages.Count * 2);
+        foreach (var stage in stages)
+        {
+            var v = stage;
+            while (v >= 0x80)
+            {
+                ms.WriteByte((byte)((v & 0x7F) | 0x80));
+                v >>= 7;
+            }
+            ms.WriteByte((byte)v);
+        }
+        return ms.ToArray();
+    }
+
     public static byte[] BuildRichManStagesFetchRequest(uint activityId, IReadOnlyList<uint> stages)
     {
         const string m = "MsgCL2GSRichManStagesFetchRequest";
-        var parts = new List<byte[]>(stages.Count + 1)
-        {
-            FVarint(LayoutField(m, "ActivityId", 1), activityId)
-        };
-        var stageField = LayoutField(m, "Stage", 10);
-        foreach (var stage in stages)
-            parts.Add(FVarint(stageField, stage));
-        return Pack(RichManStagesFetchRequest, Concat(parts.ToArray()));
+        return Pack(RichManStagesFetchRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FBytes(LayoutField(m, "Stage", 10), EncodePackedRichManStages(stages))));
     }
 
     public static byte[] BuildRichManGuildStageFetchRequest(uint activityId, uint stage)
@@ -5723,14 +5738,23 @@ public static class Protocol
     public static byte[] BuildRichManGuildStagesFetchRequest(uint activityId, IReadOnlyList<uint> stages)
     {
         const string m = "MsgCL2GSRichManGuildStagesFetchRequest";
-        var parts = new List<byte[]>(stages.Count + 1)
+        return Pack(RichManGuildStagesFetchRequest, Concat(
+            FVarint(LayoutField(m, "ActivityId", 1), activityId),
+            FBytes(LayoutField(m, "Stage", 10), EncodePackedRichManStages(stages))));
+    }
+
+    public static (ulong Score, uint Achievement) ParseRichManGuildScoreDataNotice(byte[] body)
+    {
+        var f = Parse(body);
+        ulong score = 0;
+        uint achievement = 0;
+        foreach (var raw in GetAllBytes(f, LayoutField("MsgGS2CLRichManGuildScoreDataNotice", "Data", 10)))
         {
-            FVarint(LayoutField(m, "ActivityId", 1), activityId)
-        };
-        var stageField = LayoutField(m, "Stage", 10);
-        foreach (var stage in stages)
-            parts.Add(FVarint(stageField, stage));
-        return Pack(RichManGuildStagesFetchRequest, Concat(parts.ToArray()));
+            var item = Parse(raw);
+            score = GetVarint(item, LayoutField("RichManGuildScoreInfo", "Score", 1));
+            achievement = CheckedUInt32(GetVarint(item, LayoutField("RichManGuildScoreInfo", "Achievement", 2)));
+        }
+        return (score, achievement);
     }
 
     public static byte[] BuildRichManRegisterRequest(uint activityId, bool isJumpStage = false)
@@ -5739,6 +5763,64 @@ public static class Protocol
         return Pack(RichManRegisterRequest, Concat(
             FVarint(LayoutField(m, "ActivityId", 1), activityId),
             FVarint(LayoutField(m, "IsJumpStage", 2), isJumpStage ? 1UL : 0UL)));
+    }
+
+    public sealed record RichManRobGuildEntry(
+        ulong GuildId,
+        uint Rank,
+        string GuildName,
+        string ShortName,
+        ulong Score,
+        long LastRobTime,
+        ulong RobbedScore);
+
+    public sealed record RichManRobGuildListReply(
+        int ErrorCode,
+        IReadOnlyList<RichManRobGuildEntry> Guilds);
+
+    public sealed record RichManRobGuildReply(
+        int ErrorCode,
+        ulong GuildId,
+        ulong TargetScore);
+
+    public static byte[] BuildRichManRobGuildListDataRequest() =>
+        Pack(RichManRobGuildListDataRequest, Array.Empty<byte>());
+
+    public static byte[] BuildRichManRobRequest(ulong guildId) =>
+        Pack(RichManRobRequest, FVarint(LayoutField("MsgCL2GSRichManRobRequest", "GuildId", 1), guildId));
+
+    public static RichManRobGuildListReply ParseRichManRobGuildListReply(byte[] body)
+    {
+        const string m = "MsgGS2CLRichManRobGuildListDataReply";
+        var f = Parse(body);
+        var err = CheckedInt32(GetVarint(f, LayoutField(m, "ErrorCode", 99)));
+        var rawGuilds = GetAllBytes(f, LayoutField(m, "GuildData", 10));
+        var guilds = new List<RichManRobGuildEntry>();
+        foreach (var raw in rawGuilds)
+        {
+            var g = Parse(raw);
+            var nameBytes = GetBytes(g, 3);
+            var shortBytes = GetBytes(g, 4);
+            guilds.Add(new RichManRobGuildEntry(
+                GetVarint(g, 1),
+                CheckedUInt32(GetVarint(g, 2)),
+                nameBytes is null ? "" : System.Text.Encoding.UTF8.GetString(nameBytes),
+                shortBytes is null ? "" : System.Text.Encoding.UTF8.GetString(shortBytes),
+                GetVarint(g, 7),
+                unchecked((long)GetVarint(g, 8)),
+                GetVarint(g, 10)));
+        }
+        return new RichManRobGuildListReply(err, guilds);
+    }
+
+    public static RichManRobGuildReply ParseRichManRobReply(byte[] body)
+    {
+        const string m = "MsgGS2CLRichManRobReply";
+        var f = Parse(body);
+        return new RichManRobGuildReply(
+            CheckedInt32(GetVarint(f, LayoutField(m, "ErrorCode", 99))),
+            GetVarint(f, LayoutField(m, "GuildId", 1)),
+            GetVarint(f, LayoutField(m, "TargetScore", 2)));
     }
 
     public static RichManSimpleReply ParseRichManSimpleReply(byte[] body, string messageName, string? paramField = null, int paramDefault = 0)

@@ -349,7 +349,7 @@ def _get_farm_mod_sd():
 def _drain_coordinator():
     reason = "completed"
     started_at = time.time()
-    deadline = started_at + 1200.0
+    deadline = started_at + 3600.0
     last_h_trigger = started_at
     last_f_trigger = started_at
     h_triggers = 1
@@ -369,7 +369,7 @@ def _drain_coordinator():
                 break
             now_d = time.time()
             if now_d >= deadline:
-                reason = "20m safety timeout"
+                reason = "60m safety timeout"
                 break
             if (now_d - started_at) < 25.0:
                 continue
@@ -1061,9 +1061,9 @@ def console_command_worker():
             set_farm_showdown_enabled(True)
         elif cmd in ("showdown farm disable", "showdown farms disable", "farm showdown disable", "farms showdown disable", "showdown farm off", "showdown farms off"):
             set_farm_showdown_enabled(False)
-        elif cmd in ("showdown drain", "showdown drain start", "drain showdown", "showdown-drain"):
+        elif cmd in ("drain", "showdown drain", "showdown drain start", "drain showdown", "showdown-drain"):
             start_showdown_drain()
-        elif cmd in ("showdown drain stop", "showdown resume", "resume duties", "showdown-resume"):
+        elif cmd in ("drain stop", "drain-stop", "showdown drain stop", "showdown resume", "resume duties", "showdown-resume"):
             stop_showdown_drain()
         elif cmd in ("showdown autodrain on", "showdown auto-drain on", "showdown auto drain on", "showdown autodrain enable"):
             _save_drain_timer(auto_drain_enabled=True)
@@ -1096,6 +1096,8 @@ def _build_envs():
     base["DOTNET_GCHeapCount"] = "1"
     base["DOTNET_ThreadPool_ForceMinWorkerThreads"] = "1"
     base["DOTNET_TieredCompilation"] = "0"
+    base["FESTICALDOOMSDAY_SHOWDOWN_ROB"] = "1"
+    base["FESTICALDOOMSDAY_SHOWDOWN_ROB_MAX"] = "100"
 
     # Healing CLI runs with unmodified CPU priority so help/gifts/tech stay at max speed
     healing = base.copy()

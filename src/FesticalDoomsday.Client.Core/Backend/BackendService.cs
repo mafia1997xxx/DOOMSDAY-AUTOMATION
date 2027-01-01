@@ -2615,6 +2615,10 @@ public sealed class BackendService : IDisposable
         private Protocol.RichManPveSnapshot? _showdownPve;
         private Protocol.RichManVineSnapshot? _showdownVine;
         private Protocol.RichManPlayerBaseSnapshot? _showdownPlayerBase;
+        private ulong _showdownGuildScore;
+        private uint _showdownGuildAchievement;
+        private TaskCompletionSource<Protocol.RichManRobGuildListReply>? _robListPending;
+        private TaskCompletionSource<Protocol.RichManRobGuildReply>? _robReplyPending;
         private HashSet<uint> _showdownClaimedStages = new();
         private HashSet<uint> _showdownClaimedGuildStages = new();
         private HashSet<uint> _showdownPendingGifts = new();
@@ -2800,6 +2804,10 @@ public sealed class BackendService : IDisposable
                     break;
                 case "showdown_status":
                     EmitShowdownAccountState();
+                    break;
+                case "showdown_rob_probe":
+                case "showdown_rob":
+                    RunShowdownRobPass(1);
                     break;
                 case "showdown_register":
                     RunShowdownRegister(command.IsJumpStage ?? false);
@@ -10189,14 +10197,26 @@ public sealed class BackendService : IDisposable
             }
 
             outcome.Actions = actions;
+            uint robCount;
             lock (_showdownLock)
+            {
                 outcome.RemainingSilver = ComputeShowdownSilverLocked();
+                robCount = _showdownPlayerBase?.RobCount ?? 0;
+            }
             if (outcome.Actions == 0)
                 outcome.Skipped = 1;
 
             EmitShowdownAccountState(outcome.Actions, manual);
             if (outcome.Actions > 0 || manual)
-                Log($"Showdown pass: {outcome.Actions} action(s), {draws} silver draw(s), remaining={outcome.RemainingSilver} (silver-only).");
+                Log($"Showdown pass: {outcome.Actions} action(s), {draws} silver draw(s), remaining={outcome.RemainingSilver}, rob={robCount} (silver-only).");
+            if (Environment.GetEnvironmentVariable("FESTICALDOOMSDAY_SHOWDOWN_ROB") == "1")
+            {
+                var maxRaids = 1;
+                var rawMax = Environment.GetEnvironmentVariable("FESTICALDOOMSDAY_SHOWDOWN_ROB_MAX");
+                if (int.TryParse(rawMax, out var parsedMax))
+                    maxRaids = Math.Clamp(parsedMax, 1, 50);
+                RunShowdownRobPass(maxRaids);
+            }
             return outcome;
         }
 
@@ -10467,6 +10487,11 @@ public sealed class BackendService : IDisposable
                     ["player_known"] = _showdownPlayerBase is not null,
                     ["player_silver"] = _showdownPlayerBase?.SilverCount ?? 0,
                     ["player_gold"] = _showdownPlayerBase?.GoldCount ?? 0,
+                    ["rob_count"] = _showdownPlayerBase?.RobCount ?? 0,
+                    ["personal_ach"] = _showdownBase?.Achievement ?? 0,
+                    ["guild_ach"] = _showdownGuildAchievement,
+                    ["claimed_stages"] = _showdownClaimedStages.Count,
+                    ["claimed_guild_stages"] = _showdownClaimedGuildStages.Count,
                     ["base_silver"] = _showdownBase?.SilverCount ?? 0,
                     ["base_silver_total"] = _showdownBase?.SilverTotalCount ?? 0,
                     ["base_status"] = _showdownBase?.Status ?? 0,
@@ -10993,6 +11018,267 @@ public sealed class BackendService : IDisposable
             catch (ProtocolError exception)
             {
                 Log($"Could not decode {messageName}: {exception.Message}", "warn");
+            }
+        }
+
+        private static readonly uint[] ShowdownPersonalMilestones = { 5, 10, 20, 30, 40, 50 };
+        private static readonly uint[] ShowdownGuildMilestones = { 100, 200, 300, 500, 700, 900, 1300, 1700, 2100, 2700 };
+
+        private void ClaimUnlockedShowdownStages(GameClient game)
+        {
+            uint activityId;
+            long personalAch;
+            uint guildAch;
+            uint[] unclaimedPersonal;
+            uint[] unclaimedGuild;
+            lock (_showdownLock)
+            {
+                activityId = _showdownActivityId;
+                personalAch = _showdownBase?.Achievement ?? 0;
+                guildAch = _showdownGuildAchievement;
+                unclaimedPersonal = ShowdownPersonalMilestones
+                    .Where(s => s <= personalAch && !_showdownClaimedStages.Contains(s))
+                    .ToArray();
+                unclaimedGuild = ShowdownGuildMilestones
+                    .Where(s => s <= guildAch && !_showdownClaimedGuildStages.Contains(s))
+                    .ToArray();
+            }
+            if (activityId == 0)
+                return;
+
+            if (unclaimedPersonal.Length > 0)
+            {
+                var r = SendShowdownAndAwait(game, Protocol.BuildRichManStagesFetchRequest(activityId, unclaimedPersonal), Protocol.RichManStagesFetchReply);
+                Log(r is null
+                    ? $"Showdown personal milestones claim ([{string.Join(",", unclaimedPersonal)}]): timed out."
+                    : $"Showdown personal milestones claim ([{string.Join(",", unclaimedPersonal)}]): err={r.ErrorCode} ({Protocol.DescribeRichManError(r.ErrorCode)}).");
+                if (r is { ErrorCode: 0 })
+                {
+                    lock (_showdownLock)
+                    {
+                        foreach (var s in unclaimedPersonal) _showdownClaimedStages.Add(s);
+                    }
+                }
+            }
+
+            if (unclaimedGuild.Length > 0)
+            {
+                var r = SendShowdownAndAwait(game, Protocol.BuildRichManGuildStagesFetchRequest(activityId, unclaimedGuild), Protocol.RichManGuildStagesFetchReply);
+                Log(r is null
+                    ? $"Showdown alliance milestones claim ([{string.Join(",", unclaimedGuild)}]): timed out."
+                    : $"Showdown alliance milestones claim ([{string.Join(",", unclaimedGuild)}]): err={r.ErrorCode} ({Protocol.DescribeRichManError(r.ErrorCode)}).");
+                if (r is { ErrorCode: 0 })
+                {
+                    lock (_showdownLock)
+                    {
+                        foreach (var s in unclaimedGuild) _showdownClaimedGuildStages.Add(s);
+                    }
+                }
+            }
+        }
+
+        private void HandleRichManGuildScoreNotice(byte[] body)
+        {
+            try
+            {
+                var (score, ach) = Protocol.ParseRichManGuildScoreDataNotice(body);
+                if (score == 0 && ach == 0)
+                    return;
+                lock (_showdownLock)
+                {
+                    if (score > 0) _showdownGuildScore = score;
+                    if (ach > 0) _showdownGuildAchievement = ach;
+                }
+            }
+            catch (ProtocolError exception)
+            {
+                Log($"Could not decode RichMan guild score notice: {exception.Message}", "warn");
+            }
+        }
+
+        private Protocol.RichManRobGuildListReply? SendRobListAndAwait(GameClient game)
+        {
+            var completion = new TaskCompletionSource<Protocol.RichManRobGuildListReply>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_showdownLock)
+            {
+                if (_robListPending is not null)
+                    return null;
+                _robListPending = completion;
+            }
+            try
+            {
+                game.Send(Protocol.BuildRichManRobGuildListDataRequest());
+            }
+            catch (Exception exception) when (exception is IOException or SocketException
+                                              or ObjectDisposedException or InvalidOperationException)
+            {
+                lock (_showdownLock)
+                    if (ReferenceEquals(_robListPending, completion)) _robListPending = null;
+                Log($"Showdown rob list send failed: {exception.Message}", "warn");
+                return null;
+            }
+            if (!completion.Task.Wait(TimeSpan.FromSeconds(12)))
+            {
+                lock (_showdownLock)
+                    if (ReferenceEquals(_robListPending, completion)) _robListPending = null;
+                return null;
+            }
+            return completion.Task.Result;
+        }
+
+        private Protocol.RichManRobGuildReply? SendRobAndAwait(GameClient game, ulong guildId)
+        {
+            var completion = new TaskCompletionSource<Protocol.RichManRobGuildReply>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_showdownLock)
+            {
+                if (_robReplyPending is not null)
+                    return null;
+                _robReplyPending = completion;
+            }
+            try
+            {
+                game.Send(Protocol.BuildRichManRobRequest(guildId));
+            }
+            catch (Exception exception) when (exception is IOException or SocketException
+                                              or ObjectDisposedException or InvalidOperationException)
+            {
+                lock (_showdownLock)
+                    if (ReferenceEquals(_robReplyPending, completion)) _robReplyPending = null;
+                Log($"Showdown rob send failed: {exception.Message}", "warn");
+                return null;
+            }
+            if (!completion.Task.Wait(TimeSpan.FromSeconds(12)))
+            {
+                lock (_showdownLock)
+                    if (ReferenceEquals(_robReplyPending, completion)) _robReplyPending = null;
+                return null;
+            }
+            return completion.Task.Result;
+        }
+
+        private void RunShowdownRobPass(int maxRaids)
+        {
+            var game = _game;
+            if (game is null)
+            {
+                Log("Showdown rob skipped: account is not connected.", "warn");
+                return;
+            }
+            ulong myGuildId;
+            uint robBefore;
+            bool eventActive;
+            lock (_showdownLock)
+            {
+                myGuildId = _showdownMainBase?.LockGuildId ?? 0;
+                robBefore = _showdownPlayerBase?.RobCount ?? 0;
+                eventActive = IsShowdownEventActiveLocked(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            }
+            if (!eventActive)
+                return;
+
+            ClaimUnlockedShowdownStages(game);
+
+            var list = SendRobListAndAwait(game);
+            if (list is null)
+            {
+                Log("Showdown rob skipped: guild list timed out.", "warn");
+                return;
+            }
+            if (list.ErrorCode != 0)
+            {
+                Log($"Showdown rob skipped: guild list err={list.ErrorCode} ({Protocol.DescribeRichManError(list.ErrorCode)}).", "warn");
+                return;
+            }
+
+            var target = list.Guilds
+                .Where(g => g.GuildId != 0 && g.Score > 0 && (myGuildId == 0 || g.GuildId != myGuildId))
+                .OrderByDescending(g => g.Score)
+                .FirstOrDefault();
+            if (target is null)
+            {
+                Log("Showdown rob skipped: no eligible rival alliance found.");
+                return;
+            }
+
+            var done = 0;
+            for (var i = 0; i < maxRaids && !_shutdown && _game is not null; i++)
+            {
+                var reply = SendRobAndAwait(game, target.GuildId);
+                if (reply is null)
+                {
+                    Log($"Showdown rob #{i + 1} -> [{target.ShortName}]{target.GuildName}: timed out.", "warn");
+                    _emit("showdown_rob", Id, new JsonObject
+                    {
+                        ["target"] = target.ShortName,
+                        ["guild_id"] = target.GuildId.ToString(),
+                        ["status"] = "timeout",
+                        ["attempt"] = i + 1,
+                        ["rob_before"] = robBefore
+                    });
+                    break;
+                }
+                uint robNow;
+                lock (_showdownLock)
+                    robNow = _showdownPlayerBase?.RobCount ?? 0;
+                Log($"Showdown rob #{i + 1} -> [{target.ShortName}]{target.GuildName}: err={reply.ErrorCode} ({Protocol.DescribeRichManError(reply.ErrorCode)}), target_score={reply.TargetScore}, rob_before={robBefore}, rob_now={robNow}.");
+                _emit("showdown_rob", Id, new JsonObject
+                {
+                    ["target"] = target.ShortName,
+                    ["guild_id"] = target.GuildId.ToString(),
+                    ["error_code"] = reply.ErrorCode,
+                    ["err_text"] = Protocol.DescribeRichManError(reply.ErrorCode),
+                    ["target_score"] = reply.TargetScore,
+                    ["attempt"] = i + 1,
+                    ["rob_before"] = robBefore,
+                    ["rob_now"] = robNow
+                });
+                if (reply.ErrorCode != 0)
+                    break;
+                done++;
+                if (i + 1 < maxRaids)
+                    Thread.Sleep(600);
+            }
+            if (done > 0)
+                Log($"Showdown rob pass complete: {done} raid(s) sent against [{target.ShortName}]{target.GuildName}.");
+        }
+
+        private void HandleRichManRobGuildListReply(byte[] body)
+        {
+            try
+            {
+                var reply = Protocol.ParseRichManRobGuildListReply(body);
+                TaskCompletionSource<Protocol.RichManRobGuildListReply>? pending;
+                lock (_showdownLock)
+                {
+                    pending = _robListPending;
+                    _robListPending = null;
+                }
+                pending?.TrySetResult(reply);
+            }
+            catch (ProtocolError exception)
+            {
+                Log($"Could not decode MsgGS2CLRichManRobGuildListDataReply: {exception.Message}", "warn");
+            }
+        }
+
+        private void HandleRichManRobReply(byte[] body)
+        {
+            try
+            {
+                var reply = Protocol.ParseRichManRobReply(body);
+                TaskCompletionSource<Protocol.RichManRobGuildReply>? pending;
+                lock (_showdownLock)
+                {
+                    pending = _robReplyPending;
+                    _robReplyPending = null;
+                }
+                pending?.TrySetResult(reply);
+            }
+            catch (ProtocolError exception)
+            {
+                Log($"Could not decode MsgGS2CLRichManRobReply: {exception.Message}", "warn");
             }
         }
 
@@ -18397,6 +18683,15 @@ public sealed class BackendService : IDisposable
                     break;
                 case Protocol.RichManGuildStagesFetchReply:
                     HandleRichManReply(opcode, body, "MsgGS2CLRichManGuildStagesFetchReply");
+                    break;
+                case Protocol.RichManGuildScoreDataNotice:
+                    HandleRichManGuildScoreNotice(body);
+                    break;
+                case Protocol.RichManRobGuildListDataReply:
+                    HandleRichManRobGuildListReply(body);
+                    break;
+                case Protocol.RichManRobReply:
+                    HandleRichManRobReply(body);
                     break;
                 case Protocol.GuildBaseInfoReply:
                     try

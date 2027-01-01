@@ -277,13 +277,7 @@ def set_showdown_drain_mode(active):
     if h is not None:
         proc, send_lock, _ = h.snapshot_process()
         if proc is not None and proc.poll() is None and send_lock is not None:
-            try:
-                cfg_now = load_farm_config()
-                sd_cfg = bool(cfg_now.get("enable_showdown", ENABLE_FARM_SHOWDOWN))
-            except Exception:
-                sd_cfg = ENABLE_FARM_SHOWDOWN
-            if not sd_cfg:
-                send_json(proc, send_lock, {"action": "showdown_auto_set", "enabled": False})
+            send_json(proc, send_lock, {"action": "showdown_auto_set", "enabled": False})  # always off on drain exit
     log_farm("[FARM] [SHOWDOWN DRAIN] ENDED: normal farm dispatches & secondary sweeps resumed (alliance_help stays OFF).")
     return True
 
@@ -862,6 +856,9 @@ def is_farm_train_account(acc_path, farm_cfg=None):
 
 
 def _popen_farm_low_prio(cmd, env):
+    env = dict(env)
+    env["FESTICALDOOMSDAY_SHOWDOWN_ROB"] = "1"
+    env["FESTICALDOOMSDAY_SHOWDOWN_ROB_MAX"] = "100"
     nice_path = shutil.which("nice")
     full_cmd = [nice_path, "-n", "19", *cmd] if nice_path else list(cmd)
     return subprocess.Popen(
@@ -1883,8 +1880,9 @@ def farm_secondary_worker(
             secondary_state["done"] = False
             secondary_state["started_at"] = now_s
         _set_secondary_live_status(active=task_key, deferred_reason="")
-        next_h = info["interval"] / 3600.0
-        log_farm(f"[FARM] Running secondary {info['label']} sweep on {len(expected)} farm(s) (next in {next_h:.0f}h)...")
+        next_s = int(info["interval"])
+        next_lbl = f"{next_s // 3600}h" if next_s % 3600 == 0 else f"{next_s // 60}m"
+        log_farm(f"[FARM] Running secondary {info['label']} sweep on {len(expected)} farm(s) (next in {next_lbl})...")
         if not send_json(proc, send_lock, {"action": info["action"], "enabled": True}):
             with state_lock:
                 secondary_state["active"] = None
@@ -4366,6 +4364,11 @@ def farm_cli_supervisor(farm_env, handle=None, skip_startup_delay=False):
                         last_backoff_log[key_s] = cur_val
                         label = f"[{acc_short}] " if acc_short else ""
                         log_farm(f"[FARM] {label}[SHOWDOWN_ACC] {msg_s}")
+                    continue
+
+                if evt_type == "showdown_rob":
+                    label = f"[{acc_short}] " if acc_short else ""
+                    log_farm(f"[FARM] {label}[ROB] {json.dumps(evt)}")
                     continue
 
                 is_noisy = (
