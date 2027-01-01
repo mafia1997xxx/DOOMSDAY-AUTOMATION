@@ -5884,6 +5884,14 @@ public static class Protocol
             CheckedUInt32(GetVarint(f, LayoutField(m, "RobCount", 3))));
     }
 
+    public static RichManPlayerBaseSnapshot? ParseRichManPlayerInfo(byte[] data)
+    {
+        const string m = "RichManPlayerInfo";
+        var f = Parse(data);
+        var baseBytes = GetBytes(f, LayoutField(m, "BaseInfo", 1));
+        return baseBytes is null ? null : ParseRichManPlayerBaseInfo(baseBytes);
+    }
+
     public static RichManMainBaseSnapshot ParseRichManMainBaseInfo(byte[] data)
     {
         // Nested type RichManMainActivityInfo.Types.BaseInfo: StageId=1, LockGuildId=2, RoomId=3, RoomLevel=4, Disqualify=5, AdmissionRank=6.

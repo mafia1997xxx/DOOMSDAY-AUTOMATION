@@ -328,6 +328,8 @@ public sealed class BackendService : IDisposable
     private double _showdownAutoNextRunAt;
     private Thread? _showdownAutoThread;
     private readonly ManualResetEventSlim _showdownAutoWake = new(false);
+    private static volatile bool _showdownPauseDutiesGlobal;
+    private static volatile bool _showdownInstantVineHelpGlobal;
 
     // ---- fleet Auto Connect ------------------------------------------------
     // ---- fleet connect queue ----------------------------------------------
@@ -403,6 +405,7 @@ public sealed class BackendService : IDisposable
         lock (_showdownAutoLock)
         {
             _showdownAutoEnabled = AppLog.ShowdownAutoEnabled;
+            _showdownInstantVineHelpGlobal = _showdownAutoEnabled;
             _showdownAutoNextRunAt = Monotonic.Now +
                 (AppLog.ShowdownAutoEnabled ? 30 : ShowdownAutoIntervalSeconds);
         }
@@ -440,6 +443,8 @@ public sealed class BackendService : IDisposable
         _survivorHireAutoStop = true;
         _survivorHireAutoWake.Set();
         _showdownAutoStop = true;
+        _showdownPauseDutiesGlobal = false;
+        _showdownInstantVineHelpGlobal = false;
         _showdownAutoWake.Set();
         try
         {
@@ -555,6 +560,58 @@ public sealed class BackendService : IDisposable
                     }
 
                     SetSurvivorHireAutoEnabled(command.Enabled.Value);
+                    continue;
+                }
+
+                if (command.Action == "showdown_pause_duties")
+                {
+                    if (command.Enabled is null)
+                    {
+                        Emit("error", null, new JsonObject
+                        {
+                            ["message"] = "showdown_pause_duties needs an enabled flag."
+                        });
+                        continue;
+                    }
+
+                    _showdownPauseDutiesGlobal = command.Enabled.Value;
+                    Emit("showdown_duties_state", null, new JsonObject
+                    {
+                        ["paused"] = _showdownPauseDutiesGlobal
+                    });
+                    Emit("log", null, new JsonObject
+                    {
+                        ["level"] = "info",
+                        ["message"] = _showdownPauseDutiesGlobal
+                            ? "Showdown drain: Healing helps paused in memory (help mode JSON untouched)."
+                            : "Showdown drain: Healing helps resumed."
+                    });
+                    continue;
+                }
+
+                if (command.Action == "showdown_drain_now")
+                {
+                    lock (_showdownAutoLock)
+                    {
+                        _showdownAutoEnabled = true;
+                        _showdownInstantVineHelpGlobal = true;
+                        _showdownAutoGeneration++;
+                        _showdownAutoNextRunAt = Monotonic.Now;
+                    }
+
+                    EnsureShowdownAutoWorker();
+                    _showdownAutoWake.Set();
+                    Emit("showdown_state", null, new JsonObject
+                    {
+                        ["enabled"] = true,
+                        ["state"] = "queued",
+                        ["event_active"] = AnyShowdownEventActive()
+                    });
+                    Emit("log", null, new JsonObject
+                    {
+                        ["level"] = "info",
+                        ["message"] = "Showdown drain pass queued immediately (silver-only, real-time Vine help ON)."
+                    });
                     continue;
                 }
 
@@ -1159,6 +1216,7 @@ public sealed class BackendService : IDisposable
         lock (_showdownAutoLock)
         {
             _showdownAutoEnabled = enabled;
+            _showdownInstantVineHelpGlobal = enabled;
             _showdownAutoGeneration++;
             if (enabled)
                 _showdownAutoNextRunAt = Monotonic.Now + 10;
@@ -1319,6 +1377,8 @@ public sealed class BackendService : IDisposable
         var skipped = 0;
         var failed = 0;
         var eventActiveAccounts = 0;
+        var remainingSilverTotal = 0UL;
+        var remainingSilverAccounts = 0;
         foreach (var account in accounts)
         {
             if (_showdownAutoStop || !_showdownAutoEnabled)
@@ -1359,6 +1419,11 @@ public sealed class BackendService : IDisposable
             {
                 if (outcome.EventActive)
                     eventActiveAccounts++;
+                if (outcome.RemainingSilver > 0)
+                {
+                    remainingSilverTotal += outcome.RemainingSilver;
+                    remainingSilverAccounts++;
+                }
                 if (outcome.Actions > 0)
                 {
                     actedAccounts++;
@@ -1381,7 +1446,9 @@ public sealed class BackendService : IDisposable
             ["skipped_accounts"] = skipped,
             ["failed_accounts"] = failed,
             ["event_active"] = eventActiveAccounts > 0,
-            ["event_active_accounts"] = eventActiveAccounts
+            ["event_active_accounts"] = eventActiveAccounts,
+            ["remaining_silver_total"] = remainingSilverTotal,
+            ["remaining_silver_accounts"] = remainingSilverAccounts
         });
     }
 
@@ -2527,11 +2594,12 @@ public sealed class BackendService : IDisposable
             public int Actions { get; set; }
             public int Skipped { get; set; }
             public bool EventActive { get; set; }
+            public uint RemainingSilver { get; set; }
             public string? Error { get; set; }
         }
 
         private const int ShowdownMaxFlipsPerPass = 6;
-        private const int ShowdownMaxSilverDrawsPerPass = 10;
+        private const int ShowdownMaxSilverDrawsPerPass = 50;
         private readonly object _showdownLock = new();
         private TaskCompletionSource<Protocol.RichManSimpleReply>? _showdownPending;
         private ushort _showdownPendingOpcode;
@@ -2551,6 +2619,7 @@ public sealed class BackendService : IDisposable
         private HashSet<uint> _showdownClaimedGuildStages = new();
         private HashSet<uint> _showdownPendingGifts = new();
         private readonly Dictionary<uint, Protocol.RichManHelpEntry> _showdownHelps = new();
+        private readonly HashSet<uint> _showdownInstantHelpedIds = new();
 
         // ---- Bounty turntable (the wheel) -----------------------------------
         private readonly object _spinLock = new();
@@ -9960,7 +10029,7 @@ public sealed class BackendService : IDisposable
                 Account = Id,
                 ShowdownGeneration = generation
             });
-            if (!completion.Task.Wait(TimeSpan.FromSeconds(120)))
+            if (!completion.Task.Wait(TimeSpan.FromSeconds(420)))
             {
                 lock (_showdownLock)
                 {
@@ -10061,10 +10130,11 @@ public sealed class BackendService : IDisposable
                 vine = _showdownVine;
                 gameSnap = _showdownGame;
                 pveSnap = _showdownPve;
-                silverCount = _showdownPlayerBase?.SilverCount ?? _showdownBase?.SilverCount ?? 0;
+                silverCount = ComputeShowdownSilverLocked();
             }
 
             outcome.EventActive = eventActive;
+            outcome.RemainingSilver = silverCount;
             if (activityId == 0 || (!eventActive && !manual))
             {
                 outcome.Skipped = 1;
@@ -10073,148 +10143,245 @@ public sealed class BackendService : IDisposable
                 return outcome;
             }
 
-            // 1. Fetch guild gifts
-            if (hasGifts && !_shutdown && !_showdownAutoCancelRequested)
-            {
-                var reply = SendShowdownAndAwait(game,
-                    Protocol.BuildRichManFetchGiftsRequest(activityId),
-                    Protocol.RichManFetchGiftsReply);
-                if (reply is { ErrorCode: 0 })
-                {
-                    outcome.Actions++;
-                    lock (_showdownLock)
-                        _showdownPendingGifts.Clear();
-                }
-            }
+            var actions = 0;
+            // Pre-clear gifts, ally vines, own vine, cards, PvE before rolling
+            ResolveShowdownBlockers(game, activityId, myPlayerId, ref actions, maxWaitSeconds: 75, waitForReady: true);
 
-            // 2. Fetch PvE help reward
-            if (hasPveReward && !_shutdown && !_showdownAutoCancelRequested)
-            {
-                var reply = SendShowdownAndAwait(game,
-                    Protocol.BuildRichManFetchPveRewardRequest(activityId),
-                    Protocol.RichManFetchPveRewardReply);
-                if (reply is { ErrorCode: 0 })
-                    outcome.Actions++;
-            }
-
-            // 3. Help allies' vines (never self)
-            foreach (var helpId in vineHelpIds)
-            {
-                if (_shutdown || _showdownAutoCancelRequested || _game is null)
-                    break;
-                var reply = SendShowdownAndAwait(game,
-                    Protocol.BuildRichManVineHelpRequest(activityId, helpId),
-                    Protocol.RichManVineHelpReply);
-                if (reply is { ErrorCode: 0 })
-                {
-                    outcome.Actions++;
-                    lock (_showdownLock)
-                        _showdownHelps.Remove(helpId);
-                    Thread.Sleep(350 + Random.Shared.Next(350));
-                }
-            }
-
-            // 4. Own vine: call help or break when timer expired
-            if (vine is { CellId: > 0 } && !_shutdown && !_showdownAutoCancelRequested)
-            {
-                if (vine.VineTime > nowUtc && !vine.CallHelp)
-                {
-                    var reply = SendShowdownAndAwait(game,
-                        Protocol.BuildRichManVineCallHelpRequest(activityId),
-                        Protocol.RichManVineCallHelpReply);
-                    if (reply is { ErrorCode: 0 })
-                        outcome.Actions++;
-                }
-                else if (vine.VineTime <= nowUtc)
-                {
-                    var reply = SendShowdownAndAwait(game,
-                        Protocol.BuildRichManVineBreakRequest(activityId),
-                        Protocol.RichManVineBreakReply);
-                    if (reply is { ErrorCode: 0 })
-                        outcome.Actions++;
-                }
-            }
-
-            // 5. Card flip mini-game (max 6 per pass)
-            if (gameSnap is { Cards.Count: > 0, RewardCardType: 0 } && !_shutdown && !_showdownAutoCancelRequested)
-            {
-                var flips = 0;
-                foreach (var card in gameSnap.Cards)
-                {
-                    if (flips >= ShowdownMaxFlipsPerPass || _shutdown || _showdownAutoCancelRequested || _game is null)
-                        break;
-                    if (card.CardId == 0 || card.CardType != 0)
-                        continue;
-                    var reply = SendShowdownAndAwait(game,
-                        Protocol.BuildRichManFlipRequest(activityId, card.CardId),
-                        Protocol.RichManFlipReply);
-                    if (reply is null || reply.ErrorCode != 0)
-                        break;
-                    flips++;
-                    outcome.Actions++;
-                    Thread.Sleep(400 + Random.Shared.Next(400));
-                }
-            }
-
-            // 6. PvE cell: pass if 100%, otherwise request alliance help (never fabricate AttackForm)
-            if (pveSnap is { CellId: > 0 } && !_shutdown && !_showdownAutoCancelRequested)
-            {
-                var cell = pveSnap.Cells.FirstOrDefault(c => c.CellId == pveSnap.CellId);
-                if (cell is not null)
-                {
-                    if (cell.Percent >= 100)
-                    {
-                        var reply = SendShowdownAndAwait(game,
-                            Protocol.BuildRichManPvePassRequest(activityId, pveSnap.CellId),
-                            Protocol.RichManPvePassReply);
-                        if (reply is { ErrorCode: 0 })
-                            outcome.Actions++;
-                    }
-                    else if (pveSnap.CallCell != pveSnap.CellId)
-                    {
-                        var reply = SendShowdownAndAwait(game,
-                            Protocol.BuildRichManPveCallHelpRequest(activityId, pveSnap.CellId),
-                            Protocol.RichManPveCallHelpReply);
-                        if (reply is { ErrorCode: 0 })
-                            outcome.Actions++;
-                    }
-                }
-            }
-
-            // 7. Silver-only dice draws (STRICTLY RichManDrawTypeSilver = 1, never gold)
+            // Silver-only dice draws (STRICTLY RichManDrawTypeSilver = 1, never gold)
             var draws = 0;
-            while (draws < ShowdownMaxSilverDrawsPerPass && silverCount > 0 &&
+            var err101Retries = 0;
+            while (draws < ShowdownMaxSilverDrawsPerPass &&
                    !_shutdown && !_showdownAutoCancelRequested && _game is not null)
             {
-                int currentStatus;
+                ResolveShowdownBlockers(game, activityId, myPlayerId, ref actions, maxWaitSeconds: 75, waitForReady: true);
+
                 lock (_showdownLock)
-                {
-                    currentStatus = _showdownBase?.Status ?? Protocol.RichManStatusDraw;
-                    silverCount = _showdownPlayerBase?.SilverCount ?? _showdownBase?.SilverCount ?? silverCount;
-                }
-                if (silverCount == 0 || currentStatus != Protocol.RichManStatusDraw)
+                    silverCount = ComputeShowdownSilverLocked();
+                if (silverCount == 0)
                     break;
 
                 var reply = SendShowdownAndAwait(game,
                     Protocol.BuildRichManDrawRequest(activityId, Protocol.RichManDrawTypeSilver, point: 0, autoDraw: false),
                     Protocol.RichManDrawReply);
-                if (reply is null || reply.ErrorCode != 0)
+                if (reply is null)
+                {
+                    Log($"District Showdown silver draw #{draws + 1} timed out.", "warn");
                     break;
+                }
+                if (reply.ErrorCode == 101 && err101Retries < 2)
+                {
+                    err101Retries++;
+                    Log($"Showdown error_101 on draw #{draws + 1}; resolving blockers and waiting (retry {err101Retries}/2)...", "warn");
+                    ResolveShowdownBlockers(game, activityId, myPlayerId, ref actions, maxWaitSeconds: 75, waitForReady: true);
+                    continue;
+                }
+                if (reply.ErrorCode != 0)
+                {
+                    Log($"District Showdown silver draw #{draws + 1} stopped: {Protocol.DescribeRichManError(reply.ErrorCode)} ({reply.ErrorCode}).", "warn");
+                    break;
+                }
 
+                err101Retries = 0;
                 draws++;
-                outcome.Actions++;
-                if (silverCount > 0)
-                    silverCount--;
-                Thread.Sleep(600 + Random.Shared.Next(600));
+                actions++;
+                Thread.Sleep(600 + Random.Shared.Next(500));
+                ResolveShowdownBlockers(game, activityId, myPlayerId, ref actions, maxWaitSeconds: 75, waitForReady: true);
             }
 
+            outcome.Actions = actions;
+            lock (_showdownLock)
+                outcome.RemainingSilver = ComputeShowdownSilverLocked();
             if (outcome.Actions == 0)
                 outcome.Skipped = 1;
 
             EmitShowdownAccountState(outcome.Actions, manual);
             if (outcome.Actions > 0 || manual)
-                Log($"Showdown pass: {outcome.Actions} action(s) (silver-only).");
+                Log($"Showdown pass: {outcome.Actions} action(s), {draws} silver draw(s), remaining={outcome.RemainingSilver} (silver-only).");
             return outcome;
+        }
+
+        private void ResolveShowdownBlockers(GameClient game, uint activityId, ulong myPlayerId, ref int actions, int maxWaitSeconds, bool waitForReady)
+        {
+            var deadline = Monotonic.Now + Math.Max(5, maxWaitSeconds);
+            uint lastVineCallCell = 0;
+            var lastVineBreakAt = 0.0;
+            uint lastPvePassCell = 0;
+            uint lastPveCallCell = 0;
+
+            while (!_shutdown && !_showdownAutoCancelRequested && _game is not null)
+            {
+                var nowUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                bool hasGifts;
+                bool hasPveReward;
+                List<uint> vineHelpIds;
+                Protocol.RichManVineSnapshot? vine;
+                Protocol.RichManGameSnapshot? gameSnap;
+                Protocol.RichManPveSnapshot? pveSnap;
+                int baseStatus;
+
+                lock (_showdownLock)
+                {
+                    hasGifts = _showdownPendingGifts.Count > 0;
+                    hasPveReward = _showdownPve is { HelpReward: true };
+                    vineHelpIds = _showdownHelps.Values
+                        .Where(h => h.HelpType == Protocol.RichManHelpTypeVine &&
+                                    h.HelpId != 0 &&
+                                    h.CallerId != myPlayerId &&
+                                    (h.EndTime == 0 || h.EndTime > nowUtc))
+                        .Select(h => h.HelpId)
+                        .ToList();
+                    vine = _showdownVine;
+                    gameSnap = _showdownGame;
+                    pveSnap = _showdownPve;
+                    baseStatus = _showdownBase?.Status ?? Protocol.RichManStatusEnd;
+                }
+
+                // 1. Guild gifts
+                if (hasGifts)
+                {
+                    var reply = SendShowdownAndAwait(game,
+                        Protocol.BuildRichManFetchGiftsRequest(activityId),
+                        Protocol.RichManFetchGiftsReply);
+                    if (reply is { ErrorCode: 0 })
+                    {
+                        actions++;
+                        lock (_showdownLock)
+                            _showdownPendingGifts.Clear();
+                    }
+                }
+
+                // 2. PvE help reward
+                if (hasPveReward)
+                {
+                    var reply = SendShowdownAndAwait(game,
+                        Protocol.BuildRichManFetchPveRewardRequest(activityId),
+                        Protocol.RichManFetchPveRewardReply);
+                    if (reply is { ErrorCode: 0 })
+                        actions++;
+                }
+
+                // 3. Ally vines (never self)
+                foreach (var helpId in vineHelpIds)
+                {
+                    if (_shutdown || _showdownAutoCancelRequested || _game is null)
+                        return;
+                    var reply = SendShowdownAndAwait(game,
+                        Protocol.BuildRichManVineHelpRequest(activityId, helpId),
+                        Protocol.RichManVineHelpReply);
+                    if (reply is { ErrorCode: 0 })
+                    {
+                        actions++;
+                        lock (_showdownLock)
+                        {
+                            _showdownHelps.Remove(helpId);
+                            _showdownInstantHelpedIds.Add(helpId);
+                        }
+                        Log($"Showdown Ally VineHelp sent (helpId={helpId}).");
+                        Thread.Sleep(300 + Random.Shared.Next(300));
+                    }
+                }
+
+                // 4. Own roadblock (vine): ask help immediately or break when timer expired
+                if (vine is { CellId: > 0 })
+                {
+                    if (vine.VineTime > nowUtc && !vine.CallHelp && lastVineCallCell != vine.CellId)
+                    {
+                        lastVineCallCell = vine.CellId;
+                        var reply = SendShowdownAndAwait(game,
+                            Protocol.BuildRichManVineCallHelpRequest(activityId),
+                            Protocol.RichManVineCallHelpReply);
+                        if (reply is { ErrorCode: 0 })
+                        {
+                            actions++;
+                            Log($"Showdown VineCallHelp sent (cell={vine.CellId}).");
+                        }
+                        Thread.Sleep(400);
+                        continue;
+                    }
+                    if (vine.VineTime <= nowUtc && Monotonic.Now - lastVineBreakAt >= 5.0)
+                    {
+                        lastVineBreakAt = Monotonic.Now;
+                        var reply = SendShowdownAndAwait(game,
+                            Protocol.BuildRichManVineBreakRequest(activityId),
+                            Protocol.RichManVineBreakReply);
+                        if (reply is { ErrorCode: 0 })
+                        {
+                            actions++;
+                            Log($"Showdown VineBreak sent (cell={vine.CellId}).");
+                        }
+                        Thread.Sleep(400);
+                        continue;
+                    }
+                }
+
+                // 5. Card flip mini-game (max 6 per tile)
+                if (gameSnap is { Cards.Count: > 0, RewardCardType: 0 })
+                {
+                    var flips = 0;
+                    foreach (var card in gameSnap.Cards)
+                    {
+                        if (flips >= ShowdownMaxFlipsPerPass || _shutdown || _showdownAutoCancelRequested || _game is null)
+                            break;
+                        if (card.CardId == 0 || card.CardType != 0)
+                            continue;
+                        var reply = SendShowdownAndAwait(game,
+                            Protocol.BuildRichManFlipRequest(activityId, card.CardId),
+                            Protocol.RichManFlipReply);
+                        if (reply is null || reply.ErrorCode != 0)
+                            break;
+                        flips++;
+                        actions++;
+                        Log($"Showdown CardFlip sent (cell={gameSnap.CellId}, card={card.CardId}).");
+                        Thread.Sleep(350 + Random.Shared.Next(300));
+                    }
+                    if (flips > 0)
+                        continue;
+                }
+
+                // 6. PvE cell: pass if 100%, else call help (never fabricate AttackForm)
+                if (pveSnap is { CellId: > 0 })
+                {
+                    var cell = pveSnap.Cells.FirstOrDefault(c => c.CellId == pveSnap.CellId);
+                    if (cell is not null)
+                    {
+                        if (cell.Percent >= 100 && lastPvePassCell != pveSnap.CellId)
+                        {
+                            lastPvePassCell = pveSnap.CellId;
+                            var reply = SendShowdownAndAwait(game,
+                                Protocol.BuildRichManPvePassRequest(activityId, pveSnap.CellId),
+                                Protocol.RichManPvePassReply);
+                            if (reply is { ErrorCode: 0 })
+                            {
+                                actions++;
+                                Log($"Showdown PvePass sent (cell={pveSnap.CellId}).");
+                            }
+                            Thread.Sleep(400);
+                            continue;
+                        }
+                        if (cell.Percent < 100 && pveSnap.CallCell != pveSnap.CellId && lastPveCallCell != pveSnap.CellId)
+                        {
+                            lastPveCallCell = pveSnap.CellId;
+                            var reply = SendShowdownAndAwait(game,
+                                Protocol.BuildRichManPveCallHelpRequest(activityId, pveSnap.CellId),
+                                Protocol.RichManPveCallHelpReply);
+                            if (reply is { ErrorCode: 0 })
+                            {
+                                actions++;
+                                Log($"Showdown PveCallHelp sent (cell={pveSnap.CellId}).");
+                            }
+                            Thread.Sleep(400);
+                            continue;
+                        }
+                    }
+                }
+
+                var hasActiveBlocker = (vine is { CellId: > 0 }) || (gameSnap is { Cards.Count: > 0, RewardCardType: 0 });
+                if (!waitForReady || (baseStatus == Protocol.RichManStatusEnd && !hasActiveBlocker))
+                    break;
+                if (Monotonic.Now >= deadline)
+                    break;
+                Thread.Sleep(400);
+            }
         }
 
         private void RunShowdownRegister(bool isJumpStage)
@@ -10294,10 +10461,25 @@ public sealed class BackendService : IDisposable
                     ["activity_known"] = _showdownActivityKnown,
                     ["stage_id"] = _showdownMainBase?.StageId ?? 0,
                     ["disqualify"] = _showdownMainBase?.Disqualify ?? 0,
-                    ["silver_count"] = _showdownPlayerBase?.SilverCount ?? _showdownBase?.SilverCount ?? 0,
+                    ["silver_count"] = ComputeShowdownSilverLocked(),
                     ["score"] = _showdownBase?.Score ?? 0,
+                    ["cur_cell"] = _showdownBase?.CurCell ?? 0,
+                    ["player_known"] = _showdownPlayerBase is not null,
+                    ["player_silver"] = _showdownPlayerBase?.SilverCount ?? 0,
+                    ["player_gold"] = _showdownPlayerBase?.GoldCount ?? 0,
+                    ["base_silver"] = _showdownBase?.SilverCount ?? 0,
+                    ["base_silver_total"] = _showdownBase?.SilverTotalCount ?? 0,
+                    ["base_status"] = _showdownBase?.Status ?? 0,
+                    ["restore_time"] = _showdownBase?.RestoreTime ?? 0,
                     ["pending_gifts"] = _showdownPendingGifts.Count,
                     ["vine_helps"] = _showdownHelps.Values.Count(h => h.HelpType == Protocol.RichManHelpTypeVine),
+                    ["vine_cell"] = _showdownVine?.CellId ?? 0,
+                    ["vine_time"] = _showdownVine?.VineTime ?? 0,
+                    ["vine_called"] = _showdownVine?.CallHelp ?? false,
+                    ["game_cell"] = _showdownGame?.CellId ?? 0,
+                    ["game_cards"] = _showdownGame?.Cards.Count ?? 0,
+                    ["pve_cell"] = _showdownPve?.CellId ?? 0,
+                    ["pve_pct"] = _showdownPve is { CellId: > 0 } pv ? (pv.Cells.FirstOrDefault(c => c.CellId == pv.CellId)?.Percent ?? 0U) : 0U,
                     ["last_actions"] = lastActions,
                     ["manual"] = manual
                 };
@@ -10496,6 +10678,7 @@ public sealed class BackendService : IDisposable
                         _showdownActivityId = activityId;
                     _showdownBase = snap;
                 }
+                EmitShowdownAccountState();
             }
             catch (ProtocolError exception)
             {
@@ -10570,7 +10753,10 @@ public sealed class BackendService : IDisposable
                     {
                         var entry = Protocol.ParseRichManHelpInfo(raw);
                         if (entry.HelpId != 0)
+                        {
                             _showdownHelps[entry.HelpId] = entry;
+                            MaybeSendInstantVineHelpLocked(entry);
+                        }
                     }
                 }
             }
@@ -10592,7 +10778,10 @@ public sealed class BackendService : IDisposable
                 if (entry.HelpId == 0)
                     return;
                 lock (_showdownLock)
+                {
                     _showdownHelps[entry.HelpId] = entry;
+                    MaybeSendInstantVineHelpLocked(entry);
+                }
             }
             catch (ProtocolError exception)
             {
@@ -10609,7 +10798,10 @@ public sealed class BackendService : IDisposable
                 lock (_showdownLock)
                 {
                     foreach (var id in ids)
+                    {
                         _showdownHelps.Remove(id);
+                        _showdownInstantHelpedIds.Remove(id);
+                    }
                 }
             }
             catch (ProtocolError exception)
@@ -10697,17 +10889,94 @@ public sealed class BackendService : IDisposable
             }
         }
 
+        private void MaybeSendInstantVineHelpLocked(Protocol.RichManHelpEntry entry)
+        {
+            if (!_showdownInstantVineHelpGlobal || _shutdown)
+                return;
+            if (entry.HelpType != Protocol.RichManHelpTypeVine || entry.HelpId == 0)
+                return;
+            var nowUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (entry.EndTime > 0 && entry.EndTime <= nowUtc)
+                return;
+            if (_showdownActivityId == 0 || !IsShowdownEventActiveLocked(nowUtc))
+                return;
+            if (!_showdownInstantHelpedIds.Add(entry.HelpId))
+                return;
+
+            var helpId = entry.HelpId;
+            var activityId = _showdownActivityId;
+            var callerId = entry.CallerId;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(500 + Random.Shared.Next(2000)).ConfigureAwait(false);
+                    if (!_showdownInstantVineHelpGlobal || _shutdown)
+                        return;
+                    ulong myPlayerId;
+                    lock (_farmLock)
+                        myPlayerId = _farmPlayerId;
+                    if (myPlayerId != 0 && callerId == myPlayerId)
+                        return;
+                    var g = _game;
+                    if (g is null)
+                        return;
+                    lock (_showdownLock)
+                    {
+                        if (!_showdownHelps.ContainsKey(helpId))
+                            return;
+                        if (_showdownPending is not null && _showdownPendingOpcode == Protocol.RichManVineHelpReply)
+                            return;
+                    }
+                    g.Send(Protocol.BuildRichManVineHelpRequest(activityId, helpId));
+                    Log($"Showdown instant VineHelp sent (helpId={helpId}).");
+                }
+                catch (Exception)
+                {
+                }
+            });
+        }
+
+        private uint ComputeShowdownSilverLocked()
+        {
+            if (_showdownBase is { } b)
+                return b.SilverTotalCount > b.SilverCount ? b.SilverTotalCount - b.SilverCount : 0U;
+            return 0U;
+        }
+
+        private void HandleRichManPlayerNotice(byte[] body)
+        {
+            try
+            {
+                var f = Protocol.Parse(body);
+                var data = Protocol.GetBytes(f, Protocol.LayoutField("MsgGS2CLRichManPlayerDataNotice", "Data", 1));
+                if (data is null)
+                    return;
+                var snap = Protocol.ParseRichManPlayerInfo(data);
+                if (snap is null)
+                    return;
+                lock (_showdownLock)
+                    _showdownPlayerBase = snap;
+                EmitShowdownAccountState();
+            }
+            catch (ProtocolError exception)
+            {
+                Log($"Could not decode RichMan player notice: {exception.Message}", "warn");
+            }
+        }
+
         private void HandleRichManPlayerBaseNotice(byte[] body)
         {
             try
             {
                 var f = Protocol.Parse(body);
-                var data = Protocol.GetBytes(f, 1);
+                var data = Protocol.GetBytes(f, Protocol.LayoutField("MsgGS2CLRichManPlayerBaseDataNotice", "Data", 1));
                 if (data is null)
                     return;
                 var snap = Protocol.ParseRichManPlayerBaseInfo(data);
                 lock (_showdownLock)
                     _showdownPlayerBase = snap;
+                EmitShowdownAccountState();
             }
             catch (ProtocolError exception)
             {
@@ -16250,6 +16519,8 @@ public sealed class BackendService : IDisposable
         /// <summary>Called from the reader's idle loop: fire a scheduled retry when due.</summary>
         private void PollHelpRetry()
         {
+            if (_showdownPauseDutiesGlobal)
+                return;
             bool due;
             lock (_helpLock)
             {
@@ -16264,6 +16535,8 @@ public sealed class BackendService : IDisposable
 
         private bool RequestAllianceAssistList(bool force = false)
         {
+            if (_showdownPauseDutiesGlobal)
+                return false;
             var guild = GetGuildState();
             if (guild.Known && !guild.InGuild)
             {
@@ -16393,7 +16666,7 @@ public sealed class BackendService : IDisposable
 
         private void HandleAllianceAssistFrame(ushort opcode, byte[] body)
         {
-            if (!IsHelpEnabled())
+            if (_showdownPauseDutiesGlobal || !IsHelpEnabled())
                 return;
 
             if (opcode == Protocol.GuildAssistDayContributionNotice)
@@ -18073,6 +18346,9 @@ public sealed class BackendService : IDisposable
                     break;
                 case Protocol.RichManGuildStageDataNotice:
                     HandleRichManStageDataNotice(body, guild: true);
+                    break;
+                case Protocol.RichManPlayerDataNotice:
+                    HandleRichManPlayerNotice(body);
                     break;
                 case Protocol.RichManPlayerBaseDataNotice:
                     HandleRichManPlayerBaseNotice(body);
